@@ -1,8 +1,14 @@
 #!/bin/bash
 #
-# Jenkins builder script for mod_cluster testsuite.
+# Local test runner & CI debugging script for mod_cluster testsuite.
 #
-# Expected environment (set by Jenkins job / matrix axes):
+# PURPOSE:
+#   This script is intended for developers to run tests locally and debug
+#   matrix pipeline executions outside of Jenkins. It simulates the Jenkins
+#   CI test environment by supporting the same matrix variables, distribution
+#   resolution mechanisms, and Maven configurations.
+#
+# Expected environment (set by user or matrix axes):
 #   WHICH_BALANCER     - "undertow" or "httpd" (matrix axis)
 #   BUILD_ZIP_URL      - URL to server ZIP (file:// or http(s)://)
 #   BUILD_ZIP_ROOT_DIR - top-level directory inside the ZIP (unused by tests, reserved)
@@ -19,25 +25,72 @@ set -euo pipefail
 
 # ---------- Helpers ----------
 
+# Execute wget securely without exposing credentials in process listings (ps / proc).
+# TLS verification is enabled by default; can be bypassed with INSECURE_TLS=true if needed.
+#   $1 - URL to request
+#   remaining args - extra options passed to wget
+secure_wget() {
+    local URL="$1"
+    shift
+    local EXTRA_TLS_ARGS=()
+    if [ "${INSECURE_TLS:-false}" = "true" ]; then
+        EXTRA_TLS_ARGS=("--no-check-certificate")
+    fi
+
+    # Only attach credentials if URL targets trusted internal Jenkins domains
+    if [ -n "${USERNAME:-}" ] && [ -n "${TOKEN:-}" ] && [[ "$URL" =~ jenkins.*\.redhat\.com ]]; then
+        local WGETRC_TMP
+        WGETRC_TMP=$(mktemp)
+        chmod 600 "$WGETRC_TMP"
+        cat <<EOF > "$WGETRC_TMP"
+http_user = ${USERNAME}
+http_password = ${TOKEN}
+auth_no_challenge = on
+EOF
+        WGETRC="$WGETRC_TMP" wget "${EXTRA_TLS_ARGS[@]}" "$@" "$URL"
+        local RET=$?
+        rm -f "$WGETRC_TMP"
+        return $RET
+    else
+        wget "${EXTRA_TLS_ARGS[@]}" "$@" "$URL"
+    fi
+}
+
+# Verify file SHA-256 checksum if expected hash is provided.
+#   $1 - file path
+#   $2 - expected SHA-256 hash (optional)
+verify_checksum() {
+    local FILE_PATH=$1
+    local EXPECTED_SHA256=${2:-}
+
+    if [ -n "$EXPECTED_SHA256" ]; then
+        echo "Verifying SHA-256 checksum for $FILE_PATH..."
+        echo "${EXPECTED_SHA256}  ${FILE_PATH}" | sha256sum -c -
+        echo "✓ Checksum valid"
+    fi
+}
+
 # Download or copy a remote file given by URL to a local path.
 # Supports file://, http://, https:// schemes.
-# Uses USERNAME/TOKEN credentials for jenkins.*.redhat.com URLs.
+# Uses USERNAME/TOKEN credentials securely for jenkins.*.redhat.com URLs.
 #   $1 - remote file URL
 #   $2 - local output file path
+#   $3 - expected SHA-256 hash (optional)
 download_file() {
     local DOWNLOAD_URL=$1
     local OUTPUT_PATH=$2
+    local EXPECTED_SHA256=${3:-}
 
     if echo "$DOWNLOAD_URL" | grep -q '^file://'; then
         local LOCAL_PATH
         LOCAL_PATH=$(echo "$DOWNLOAD_URL" | sed 's#\\\\#/#g' | sed 's|^file:///\([a-zA-Z]:\)|\1|' | sed 's|^file:/*|/|')
         cp "$LOCAL_PATH" "$OUTPUT_PATH"
     else
-        local CREDENTIALS_ARGS=""
-        if [ "x${USERNAME:-}" != "x" ] && [ "x${TOKEN:-}" != "x" ] && [[ "$DOWNLOAD_URL" =~ jenkins.*\.redhat\.com ]]; then
-            CREDENTIALS_ARGS="--http-user ${USERNAME} --http-password ${TOKEN} --auth-no-challenge"
-        fi
-        wget ${CREDENTIALS_ARGS} -q --no-check-certificate --tries=99 --waitretry=120 --retry-connrefused --timeout=5400 "--output-document=${OUTPUT_PATH}" "$DOWNLOAD_URL"
+        secure_wget "$DOWNLOAD_URL" -q --tries=99 --waitretry=120 --retry-connrefused --timeout=5400 "--output-document=${OUTPUT_PATH}"
+    fi
+
+    if [ -n "$EXPECTED_SHA256" ]; then
+        verify_checksum "$OUTPUT_PATH" "$EXPECTED_SHA256"
     fi
 }
 
@@ -52,10 +105,7 @@ resolve_zip_from_listing() {
 
     # Fetch listing, extract href="...*.zip" filenames
     local LISTING
-    LISTING=$(wget -q --no-check-certificate -O - "$DIR_URL/" \
-        ${USERNAME:+--http-user "$USERNAME"} \
-        ${TOKEN:+--http-password "$TOKEN"} \
-        | grep -oP 'href="\K[^"]*\.zip' | sort -u)
+    LISTING=$(secure_wget "$DIR_URL/" -q -O - | grep -oP 'href="\K[^"]*\.zip' | sort -u)
 
     if [ -z "$LISTING" ]; then
         echo "ERROR: No .zip files found at $DIR_URL" >&2
@@ -122,7 +172,7 @@ elif [ -n "${BUILD_ZIP_URL:-}" ]; then
     ZIP_FILENAME=$(basename "$BUILD_ZIP_URL")
     WILDFLY_ZIP_PATH="distributions/${ZIP_FILENAME}"
     echo "Downloading server ZIP from: $BUILD_ZIP_URL"
-    download_file "$BUILD_ZIP_URL" "$WILDFLY_ZIP_PATH"
+    download_file "$BUILD_ZIP_URL" "$WILDFLY_ZIP_PATH" "${BUILD_ZIP_SHA256:-${WILDFLY_ZIP_SHA256:-}}"
     export WILDFLY_ZIP_PATH
     echo "Downloaded: $WILDFLY_ZIP_PATH"
 
@@ -165,7 +215,7 @@ if [ -z "${HTTPD_ZIP_PATH:-}" ] && [ -n "${HTTPD_ZIP_URL:-}" ] && [ -n "${HTTPD_
     HTTPD_ZIP_NAME=$(resolve_zip_from_listing "$HTTPD_ZIP_URL" "$HTTPD_LABEL")
     HTTPD_ZIP_PATH="distributions/${HTTPD_ZIP_NAME}"
     echo "Downloading httpd ZIP: $HTTPD_ZIP_URL/$HTTPD_ZIP_NAME"
-    download_file "$HTTPD_ZIP_URL/$HTTPD_ZIP_NAME" "$HTTPD_ZIP_PATH"
+    download_file "$HTTPD_ZIP_URL/$HTTPD_ZIP_NAME" "$HTTPD_ZIP_PATH" "${HTTPD_ZIP_SHA256:-}"
     export HTTPD_ZIP_PATH
     echo "Downloaded: $HTTPD_ZIP_PATH"
 fi
@@ -177,7 +227,9 @@ fi
 # ---------- Run tests ----------
 
 mvn -B test \
-    -Pci \
     -Dbalancer.type="${WHICH_BALANCER:-undertow}" \
     -Dwildfly.zip.path="$WILDFLY_ZIP_PATH" \
-    ${HTTPD_ZIP_PATH:+-Dhttpd.zip.path="$HTTPD_ZIP_PATH"}
+    ${HTTPD_ZIP_PATH:+-Dhttpd.zip.path="$HTTPD_ZIP_PATH"} \
+    ${TEST_CLASS:+-Dtest="$TEST_CLASS"} \
+    ${ADDITIONAL_PARAMS:-} \
+    "$@"
