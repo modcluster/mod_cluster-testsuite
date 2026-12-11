@@ -9,6 +9,7 @@ env:
   WILDFLY_VERSION: 39.0.1.Final
   TEST_CLASS: StickySessionTest,SslFailoverTest,SslCrlTest,ModClusterAjpTest
   MOD_PROXY_CLUSTER_REPO: https://github.com/modcluster/mod_proxy_cluster.git
+  MOD_PROXY_CLUSTER_REF: main
 
 jobs:
   test:
@@ -90,7 +91,7 @@ jobs:
 
       - name: Build mod_proxy_cluster modules
         run: |
-          git clone --depth 1 ${{ env.MOD_PROXY_CLUSTER_REPO }} target/mod_proxy_cluster
+          git clone --depth 1 --branch ${{ env.MOD_PROXY_CLUSTER_REF }} ${{ env.MOD_PROXY_CLUSTER_REPO }} target/mod_proxy_cluster
           cmake -S target/mod_proxy_cluster/native -B target/mod_proxy_cluster/native/build -DCMAKE_BUILD_TYPE=Debug
           make -C target/mod_proxy_cluster/native/build -j$(nproc)
 
