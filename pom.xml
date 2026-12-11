@@ -54,7 +54,8 @@
 
         <!-- Test Configuration Defaults -->
         <container.base.image>registry.access.redhat.com/ubi9/openjdk-17:latest</container.base.image>
-        <httpd.version>2.4.66</httpd.version>
+        <httpd.version>2.4.72</httpd.version>
+        <httpd.sha256>4eafe4aeb1066a1b070c50752524be8ab2a4fad82958148035bc0d05fcce1eb9</httpd.sha256>
         <mod.proxy.cluster.repo.url>https://github.com/modcluster/mod_proxy_cluster.git</mod.proxy.cluster.repo.url>
         <wildfly.java.opts>-Xms64m -Xmx512m</wildfly.java.opts>
         <container.java.home></container.java.home>
@@ -247,6 +248,7 @@
                         <wildfly.version>${wildfly.version}</wildfly.version>
                         <container.base.image>${container.base.image}</container.base.image>
                         <httpd.version>${httpd.version}</httpd.version>
+                        <httpd.sha256>${httpd.sha256}</httpd.sha256>
                         <mod.proxy.cluster.repo.url>${mod.proxy.cluster.repo.url}</mod.proxy.cluster.repo.url>
                         <wildfly.java.opts>${wildfly.java.opts}</wildfly.java.opts>
                         <container.java.home>${container.java.home}</container.java.home>

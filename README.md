@@ -427,7 +427,7 @@ In practice, always provide a WildFly/EAP ZIP — the fallback images are not pu
 | `httpd.zip.path` | Both | auto-detect in `distributions/` | Path to JBCS httpd ZIP |
 | `httpd.connectors.zip.path` | Native | auto-detect alongside httpd ZIP | Path to JBCS connectors ZIP |
 | `httpd.modules.path` | Native | `httpdHome/modules` | Directory containing mod_proxy_cluster `.so` files |
-| `httpd.version` | Docker | `2.4.66` | httpd version for Docker source build |
+| `httpd.version` | Docker | `2.4.72` | httpd version for Docker source build |
 | `balancer.httpd.image` | Docker | built automatically | Custom Docker image for httpd balancer |
 | `balancer.undertow.image` | Docker | built from WildFly ZIP | Custom Docker image for Undertow balancer |
 | `mod.proxy.cluster.repo.url` | Docker | `https://github.com/modcluster/mod_proxy_cluster.git` | mod_proxy_cluster source repo |
