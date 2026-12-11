@@ -1,11 +1,15 @@
-ARG HTTPD_VERSION=2.4.66
+ARG HTTPD_VERSION=2.4.72
+ARG HTTPD_SHA256=4eafe4aeb1066a1b070c50752524be8ab2a4fad82958148035bc0d05fcce1eb9
 
 FROM fedora:42 AS builder
 ARG HTTPD_VERSION
+ARG HTTPD_SHA256
 RUN dnf install -y gcc apr-devel apr-util-devel openssl-devel pcre-devel \
     redhat-rpm-config autoconf wcstools make
-ADD https://archive.apache.org/dist/httpd/httpd-${HTTPD_VERSION}.tar.gz .
-RUN mkdir /httpd && tar xf httpd-${HTTPD_VERSION}.tar.gz --strip 1 -C /httpd
+RUN curl -fsSL "https://archive.apache.org/dist/httpd/httpd-${HTTPD_VERSION}.tar.gz" -o "httpd-${HTTPD_VERSION}.tar.gz" \
+    && echo "${HTTPD_SHA256}  httpd-${HTTPD_VERSION}.tar.gz" | sha256sum -c - \
+    && mkdir /httpd && tar xf "httpd-${HTTPD_VERSION}.tar.gz" --strip 1 -C /httpd \
+    && rm -f "httpd-${HTTPD_VERSION}.tar.gz"
 WORKDIR /httpd
 RUN ./configure --prefix=/usr/local/apache2 --enable-proxy --enable-proxy-http \
     --enable-proxy-ajp --enable-proxy-wstunnel --enable-proxy-hcheck

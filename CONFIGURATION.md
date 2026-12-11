@@ -18,7 +18,7 @@ All configuration is done via Maven system properties (`-D` flags).
 | Property | Description | Default | Example |
 |----------|-------------|---------|---------|
 | `httpd.zip.path` | Path to pre-built httpd ZIP (e.g. JBCS) | Build from source | `-Dhttpd.zip.path=/opt/jbcs-httpd24-2.4.57-RHEL9-x86_64.zip` |
-| `httpd.version` | httpd version for building from source | `2.4.66` | `-Dhttpd.version=2.4.62` |
+| `httpd.version` | httpd version for building from source | `2.4.72` | `-Dhttpd.version=2.4.72` |
 | `mod.proxy.cluster.repo.url` | Git repo for mod_proxy_cluster sources | `https://github.com/modcluster/mod_proxy_cluster.git` | `-Dmod.proxy.cluster.repo.url=https://github.com/myfork/mod_proxy_cluster.git` |
 
 ### Container Configuration
