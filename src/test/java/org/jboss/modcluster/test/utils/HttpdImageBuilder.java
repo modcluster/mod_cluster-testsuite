@@ -6,6 +6,8 @@ import org.slf4j.LoggerFactory;
 import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -61,21 +63,33 @@ public class HttpdImageBuilder {
         log.info("Building httpd image from source (tag: {})", DEFAULT_IMAGE_TAG);
 
         String httpdVersion = System.getProperty("httpd.version");
+        String httpdSha256 = System.getProperty("httpd.sha256");
         String repoUrl = System.getProperty("mod.proxy.cluster.repo.url");
+        String repoRef = System.getProperty("mod.proxy.cluster.repo.ref", "main");
 
         try {
             Path buildDir = Files.createTempDirectory("httpd-build-");
             File buildDirFile = buildDir.toFile();
 
             // Clone mod_proxy_cluster native sources into build context
-            log.info("Cloning mod_proxy_cluster repository...");
-            exec(buildDirFile, "git", "clone", "--depth", "1", repoUrl, "mod_proxy_cluster");
+            log.info("Cloning mod_proxy_cluster repository (ref: {})...", repoRef);
+            if (repoRef != null && !repoRef.isEmpty()) {
+                exec(buildDirFile, "git", "clone", "--depth", "1", "--branch", repoRef, repoUrl, "mod_proxy_cluster");
+            } else {
+                exec(buildDirFile, "git", "clone", "--depth", "1", repoUrl, "mod_proxy_cluster");
+            }
 
             // Copy Containerfile template as Dockerfile into build context
             ImageBuilder.copyContainerfileTemplate("/containerfiles/Containerfile.httpd-source", buildDir);
 
+            List<String> buildArgs = new ArrayList<>();
+            buildArgs.add("HTTPD_VERSION=" + httpdVersion);
+            if (httpdSha256 != null && !httpdSha256.isEmpty()) {
+                buildArgs.add("HTTPD_SHA256=" + httpdSha256);
+            }
+
             ImageBuilder.dockerBuild(buildDirFile, DEFAULT_IMAGE_TAG, 20, null,
-                "HTTPD_VERSION=" + httpdVersion);
+                buildArgs.toArray(new String[0]));
 
             // Clean up build directory
             deleteRecursive(buildDirFile);

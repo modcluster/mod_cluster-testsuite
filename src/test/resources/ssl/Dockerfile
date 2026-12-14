@@ -2,14 +2,10 @@
 # docker build . -t "mydockerimage"
 # docker run --rm -v $PWD/ca:/ca:z mydockerimage bash generate-trustchain.sh
 
-FROM alpine
-
-MAINTAINER Honza Kasik (https://github.com/honza-kasik)
+FROM alpine:3.25
 
 RUN apk update && \
-    apk add --no-cache openssl && \
-    apk add --no-cache bash && \
-    apk add --no-cache openjdk8-jre-base && \
+    apk add --no-cache openssl bash openjdk17-jre-base && \
     rm -rf /var/cache/apk/*
 
 VOLUME /ca

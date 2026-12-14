@@ -23,6 +23,9 @@ cp ~/Downloads/wildfly-39.0.1.Final.zip distributions/
 
 # 3. Run tests (Docker images are built automatically on first run)
 mvn test
+
+# 4. Or simulate a CI matrix run locally for debugging
+./run-tests.sh
 ```
 
 **What `./setup.sh` does**:
